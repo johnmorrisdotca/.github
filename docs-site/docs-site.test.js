@@ -27,8 +27,8 @@ const pkg = JSON.parse(read("package.json"));
 // The recorded hashes: the generator and its browser test are one text in every package. A change to either is made in
 // every repository at once, with a new DOCS_SITE_VERSION and the new hashes here.
 const RECORDED = {
-  version: "2026-11-27-sidebar-names",
-  "scripts/docs-site.mjs": "2cf5a9d746225d456175aa219d878c709f2eeb3c82a1df41fa6aa9e6e2e917cd",
+  version: "2026-11-29-tabs",
+  "scripts/docs-site.mjs": "e41ac5957d0ca55699884e731f01dbcd648d4335281afc03d9a9cac406c8ec80",
   "e2e/docs-site.demo.mjs": "915d74e4017cf117f8322b712ab2f1fa55058d654ff0fca0e476af85bce5fbf6",
 };
 

@@ -18,6 +18,10 @@
 //       description: One sentence for the contents, the search results and llms.txt.
 //       ---
 //
+//     The front matter is read as YAML is, strictly (`pnpm docs:check` fails with the file and the line, as GitHub's "Error in user YAML" does):
+//     one `key: value` to a line from the left edge, and a value in "double quotes" when it holds a colon and a space or " #", or starts with one
+//     of `[ ] { } & * ! | > % @` or a backtick; no tab, no indented continuation, no key twice.
+//
 //     A guide has `##` and `###` headings (its title is the page's one `#`), names a fenced block's language, links to
 //     another guide by its file (`other.md#a-heading`), to an export by `api:name` (or `api:entry.name` where two entry
 //     points export different things under one name), to an entry point by `entry:slug` (`entry:main` for the package's
@@ -68,7 +72,7 @@ const ts = tsModule.default?.createProgram ? tsModule.default : tsModule.createP
 import { FAMILY, FAMILY_PITCH, FAMILY_SCRIPT, FAMILY_WORDS, familyFooter, familyHead, familyHeader, familyUnreviewed } from "./family-template.mjs";
 
 /** The day this file was last changed, in every repository at once. A test records the file's hash beside it. */
-export const DOCS_SITE_VERSION = "2026-11-03-guide-images";
+export const DOCS_SITE_VERSION = "2026-11-27-sidebar-names";
 
 const OWNER = "johnmorrisdotca";
 /** The kinds of guide, in the order the contents list them (Diátaxis, with troubleshooting and upgrading of their own). */
@@ -309,7 +313,7 @@ export function referenceOf(site) {
       item.page = `api/${entry.slug}/${file}.html`;
     }
   }
-  return { entries: entries.sort((a, b) => (a.key === "." ? 1 : b.key === "." ? -1 : 0)), items: [...items.values()], unread: found.filter((entry) => entry.file === undefined) };
+  return { entries: entries.sort(byShortLabel), items: [...items.values()], unread: found.filter((entry) => entry.file === undefined) };
 }
 
 /** One export, described from its declaration and its doc comment. */
@@ -399,26 +403,67 @@ function paramsOf(checker, call, item) {
 // ---------------------------------------------------------------------------------------------------------------------
 // 4. The guides.
 
-const parseFrontMatter = (text) => {
-  const match = /^---\n([\s\S]*?)\n---\n?/.exec(text);
-  if (!match) return { data: null, body: text };
-  const data = {};
-  for (const line of match[1].split("\n")) {
-    const pair = /^([\w-]+):\s*(.*)$/.exec(line);
-    if (pair) data[pair[1]] = pair[2].replace(/^"(.*)"$/, "$1").trim();
+const YAML_ESCAPES = { "0": "\0", a: "\x07", b: "\b", t: "\t", "\t": "\t", n: "\n", v: "\v", f: "\f", r: "\r", e: "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\", N: "\x85", _: "\xa0", L: " ", P: " " };
+/** What YAML would make of one front matter value: its text, or a plain sentence saying what is wrong with it. */
+const yamlValue = (key, raw) => {
+  const value = raw.replace(/\s+$/, "");
+  if (value === "") return { text: "" };
+  const first = value[0];
+  if (first === '"') {
+    const match = /^"((?:[^"\\]|\\.)*)"(?:\s+#.*)?$/.exec(value);
+    if (!match) return { problem: `${key} starts with a double quote and does not end with one (or has text after the closing quote): close the quote, and write \\" for a quote inside it.` };
+    const bad = /\\(?![0abt\tnvfre "/\\N_LPxuU])/.exec(match[1]);
+    if (bad) return { problem: `${key} has \\${match[1][bad.index + 1] ?? ""} in double quotes, which YAML does not know: write \\\\ for one backslash.` };
+    return { text: match[1].replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/gs, (_, code) => (code.length > 1 ? String.fromCodePoint(parseInt(code.slice(1), 16)) : YAML_ESCAPES[code] ?? code)) };
   }
-  return { data, body: text.slice(match[0].length) };
+  if (first === "'") {
+    const match = /^'((?:[^']|'')*)'(?:\s+#.*)?$/.exec(value);
+    if (!match) return { problem: `${key} starts with a single quote and does not end with one (or has text after the closing quote): close the quote, and write '' for a quote inside it.` };
+    return { text: match[1].replace(/''/g, "'") };
+  }
+  if (/^[[\]{}&*!|>%@`]/.test(first) || /^[-?:](\s|$)/.test(value)) return { problem: `${key} starts with ${first}, which YAML reads as syntax, not text: put the whole value in "double quotes".` };
+  if (/\t/.test(value)) return { problem: `${key} has a tab in it: use a space, or put the value in "double quotes".` };
+  if (/:(\s|$)/.test(value)) return { problem: `${key} has a colon followed by a space (or ends in a colon) and is not in quotes, so YAML reads it as another key (GitHub shows "Error in user YAML"): put the whole value in "double quotes".` };
+  if (/\s#/.test(value)) return { problem: `${key} has " #" in it and is not in quotes, so YAML reads the rest as a comment and drops it: put the whole value in "double quotes".` };
+  return { text: value };
 };
 
-/** Every guide: [{ slug, lang, file, title, section, order, description, body }]. */
+/**
+ * A guide's front matter read the way YAML reads it, and strictly: one `key: value` to a line, a value in quotes when it holds a colon and a space, " #" or
+ * starts with a character YAML uses as syntax, no tab, no indented continuation line, no key twice. Returns { data, body, problems }, where `data` is null with
+ * no front matter and each problem is { line, text } (the line of the file, 1 for its first).
+ */
+export const parseFrontMatter = (text) => {
+  const match = /^---\n([\s\S]*?)\n---\n?/.exec(text);
+  if (!match) return { data: null, body: text, problems: [] };
+  const data = {};
+  const problems = [];
+  match[1].split("\n").forEach((rawLine, index) => {
+    const line = index + 2;
+    const text = rawLine.replace(/\r$/, "");
+    if (text.trim() === "" || text[0] === "#") return;
+    if (/^ *\t/.test(text)) return void problems.push({ line, text: "is indented with a tab, which YAML does not allow: front matter is one `key: value` to a line, from the left edge." });
+    if (text[0] === " ") return void problems.push({ line, text: "is indented, so YAML reads it as part of the line above or as a mistake: front matter is one `key: value` to a line, from the left edge; keep the whole value on the key's line, in \"double quotes\"." });
+    const pair = /^([A-Za-z][\w-]*):( +|$)(.*)$/.exec(text);
+    if (!pair) return void problems.push({ line, text: "is not `key: value` (a key, a colon, a space, the value): YAML does not read it as a pair." });
+    const [, key, , raw] = pair;
+    if (Object.hasOwn(data, key)) return void problems.push({ line, text: `has the key ${key} a second time.` });
+    const read = yamlValue(key, raw);
+    if (read.problem !== undefined) { problems.push({ line, text: read.problem }); data[key] = raw.trim(); return; }
+    data[key] = read.text;
+  });
+  return { data, body: text.slice(match[0].length), problems };
+};
+
+/** Every guide: [{ slug, lang, file, title, section, order, description, body, frontMatter, frontMatterProblems }]. */
 export function guidesOf(site) {
   const guides = [];
   for (const lang of LANGS) {
     const folder = join(site.repositoryRoot, "docs", "guides", ...(lang === "en" ? [] : [lang]));
     if (!existsSync(folder)) continue;
     for (const file of readdirSync(folder).filter((name) => name.endsWith(".md")).sort()) {
-      const { data, body } = parseFrontMatter(read(join(folder, file)));
-      guides.push({ slug: file.replace(/\.md$/, ""), lang, file: toPosix(relative(site.repositoryRoot, join(folder, file))), title: data?.title ?? "", section: data?.section ?? "", order: Number(data?.order ?? 99), description: data?.description ?? "", body, frontMatter: data !== null });
+      const { data, body, problems } = parseFrontMatter(read(join(folder, file)));
+      guides.push({ slug: file.replace(/\.md$/, ""), lang, file: toPosix(relative(site.repositoryRoot, join(folder, file))), title: data?.title ?? "", section: data?.section ?? "", order: Number(data?.order ?? 99), description: data?.description ?? "", body, frontMatter: data !== null, frontMatterProblems: problems });
     }
   }
   const rank = (guide) => [GUIDE_SECTIONS.indexOf(guide.section), guide.order, guide.slug];
@@ -642,6 +687,7 @@ export function docsProblems(root, model = modelOf(root)) {
   for (const section of GUIDE_SECTIONS) if (!sections.has(section)) problems.push(`docs/guides/ has no guide whose section is ${section}: the site has a place for one (see docs/ROLLOUT.md).`);
   for (const guide of guides) {
     if (!guide.frontMatter) { problems.push(`${guide.file} has no front matter (---, title, section, description, ---).`); continue; }
+    for (const problem of guide.frontMatterProblems) problems.push(`${guide.file}:${problem.line} front matter ${problem.text}`);
     if (!guide.title) problems.push(`${guide.file} has no title in its front matter.`);
     if (!guide.description) problems.push(`${guide.file} has no description in its front matter.`);
     if (!GUIDE_SECTIONS.includes(guide.section)) problems.push(`${guide.file} has section "${guide.section}"; it must be one of ${GUIDE_SECTIONS.join(", ")}.`);
@@ -770,6 +816,9 @@ export const DOCS_CSS = `/* The documentation site: made by scripts/docs-site.mj
 .docs-page > * { min-width: 0; max-width: 100%; }
 .docs-page .intro { min-height: 0; }
 .docs-page [data-help-switch] { display: none; }
+.lang { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; padding: 2px; }
+.lang a, .lang button { font: inherit; font-size: .9rem; font-weight: 600; color: var(--muted); background: transparent; border: 0; border-radius: 999px; min-width: 44px; min-height: 44px; padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.lang a[aria-current="true"] { background: var(--ink); color: var(--page); }
 .docs-skip { position: absolute; left: 16px; top: -100px; z-index: 20; background: var(--surface); color: var(--ink); border: 2px solid var(--accent); border-radius: 10px; padding: 10px 14px; font-weight: 600; }
 .docs-skip:focus { top: 8px; }
 .docs-brand { margin: 0; font-size: 1.8rem; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
@@ -779,7 +828,7 @@ header p.docs-brand { color: var(--ink); margin: 0; }
 header .lang a { font-size: .9rem; font-weight: 600; color: var(--muted); border: 0; border-radius: 999px; min-width: 44px; min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; text-decoration: none; }
 header .lang a[aria-current="true"] { background: var(--ink); color: var(--page); }
 .docs-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
-@media (min-width: 960px) { .docs-layout { grid-template-columns: 270px minmax(0, 1fr); gap: 36px; } }
+@media (min-width: 960px) { .docs-layout { grid-template-columns: 320px minmax(0, 1fr); gap: 36px; } }
 .docs-menu > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; border: 1px solid var(--rule); border-radius: 12px; padding: 0 14px; background: var(--surface); list-style: none; }
 .docs-menu > summary::-webkit-details-marker { display: none; }
 .docs-menu > summary::before { content: "☰"; }
@@ -788,7 +837,7 @@ header .lang a[aria-current="true"] { background: var(--ink); color: var(--page)
   .docs-menu > summary { display: none; }
 }
 nav.docs-side { display: block; font-size: .92rem; padding: 10px 2px 4px; }
-nav.docs-side a { display: flex; align-items: center; min-height: 36px; border: 0; border-radius: 8px; padding: 4px 10px; font-weight: 400; font-size: inherit; text-decoration: none; color: inherit; overflow-wrap: anywhere; }
+nav.docs-side a { display: flex; align-items: center; min-height: 36px; border: 0; border-radius: 8px; padding: 4px 10px; font-weight: 400; font-size: inherit; text-decoration: none; color: inherit; overflow-wrap: normal; }
 nav.docs-side a:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); border: 0; }
 nav.docs-side a[aria-current="page"] { background: var(--felt); color: var(--felt-ink); font-weight: 600; }
 nav.docs-side h2 { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 10px 4px; font-weight: 600; }
@@ -953,6 +1002,7 @@ function frame(model, page, words, content) {
   const twins = Object.fromEntries(LANGS.map((other) => [other, hrefFrom(pagePath(lang, page.path), pagePath(other, page.path))]));
   let header = site.inFamily ? familyHeader({ id: site.id, links: [{ href: demo, say: "demo" }] }) : `<header><div class="intro"><h1>${escapeHtml(site.name)}${site.kana ? `<span lang="ja">${escapeHtml(site.kana)}</span>` : ""}</h1><p data-say="pitch"></p></div><nav><div class="lang" role="group" aria-label="Language / 言語"><button type="button" data-lang="en" lang="en">English</button><button type="button" data-lang="ja" lang="ja">日本語</button></div><a href="${escapeHtml(site.siteUrl)}" data-say="demo"></a><a href="${site.repoUrl}">GitHub</a><a href="https://www.npmjs.com/package/${site.pkg.name}">npm</a></nav></header>`;
   header = say(header)
+    .replace(/<kazoku-language-picker[^>]*><\/kazoku-language-picker>/, `<div class="lang" role="group" aria-label="Language / 言語"><button type="button" data-lang="en" lang="en">English</button><button type="button" data-lang="ja" lang="ja">日本語</button></div>`)
     .replace(/<h1>([\s\S]*?)<\/h1>/, (whole, inner) => `<p class="docs-brand"><a href="${home}">${inner}</a></p>`)
     .replace("<nav>", `<nav aria-label="${escapeHtml(words.siteLabel)}">`)
     .replace(/<button type="button" data-lang="(\w+)" lang="\w+">([^<]*)<\/button>/g, (whole, code, label) => `<a href="${escapeHtml(twins[code])}" data-lang="${code}" lang="${code}" hreflang="${code}"${code === lang ? ` aria-current="true"` : ""}>${label}</a>`);
@@ -986,7 +1036,7 @@ function frame(model, page, words, content) {
       </div>
       ${footer}
     </div>
-    <script>${site.inFamily ? FAMILY_SCRIPT : ""}${docsScript(site.id)}</script>${page.script ? `\n    <script>${page.script}</script>` : ""}
+    <script>${site.inFamily ? FAMILY_SCRIPT : ""}${docsScript(site.id)}</script>${site.inFamily ? `\n    <script type="module" src="${englishRoot}../kazoku-parts.js"></script>` : ""}${page.script ? `\n    <script>${page.script}</script>` : ""}
   </body>
 </html>
 `;
@@ -1006,21 +1056,47 @@ export function navigationEntries(entries, currentPath) {
   return entries.filter((entry) => (counts.get(parentOf(entry)) ?? 0) < 50 || currentPath.startsWith(`api/${entry.slug}/`));
 }
 
+/** A short name from an export path: `./deep-sky/shape` is "Deep Sky Shape". Used when the title is still a sentence. */
+function pathLabel(key) {
+  const parts = String(key ?? "").split("/").filter((bit) => bit && bit !== ".");
+  return parts.slice(-2).flatMap((part) => part.split("-")).filter(Boolean)
+    .map((word) => (word === "ngc" || word === "ic" ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)))
+    .join(" ");
+}
+
+/** A sidebar name fits on one line: a few words for spaced text, or 18 characters when the title has no spaces. */
+function labelFits(head, wordsMax = 6) {
+  if (!head) return false;
+  if (/\s/.test(head)) return head.split(/\s+/).filter(Boolean).length <= wordsMax && [...head].length <= 36;
+  return [...head].length <= 18;
+}
+
+/**
+ * The sidebar name (MODULES-1718). A short clause, before a colon, a parenthesis or a comma, is kept.
+ * A sentence that is still long becomes the export's path name. The full title stays on the entry page and in the list.
+ */
+export function shortLabel(title, key = "") {
+  const raw = String(title ?? "").trim();
+  const colon = raw.split(/[:：]/)[0].trim();
+  let head = (colon.length < raw.length ? colon : raw).split(/[（(]/)[0].trim();
+  if (!labelFits(head)) {
+    const piece = head.split(/,\s+|、|，/)[0].trim();
+    if (piece && piece.length < head.length && labelFits(piece, 4) && !/[とのをにへでやか]$/.test(piece)) head = piece;
+  }
+  return labelFits(head) ? head : pathLabel(key) || head;
+}
+
+function byShortLabel(a, b) {
+  return shortLabel(a.title?.en ?? "", a.key).localeCompare(shortLabel(b.title?.en ?? "", b.key), "en", { sensitivity: "base" });
+}
+
 function sidebar(model, page, words) {
   const lang = page.lang;
   const from = pagePath(lang, page.path);
   const link = (path, label, extra = "") => `<a href="${escapeHtml(hrefFrom(from, pagePath(lang, path)))}"${path === page.path ? ` aria-current="page"` : ""}>${label}${extra}</a>`;
   const visible = navigationEntries(model.reference.entries, page.path);
   const catalogue = visible.length < model.reference.entries.length ? `<li>${link("index.html#reference", escapeHtml(words.entryPoints))}</li>` : "";
-  const entries = visible.map((entry) => {
-    const items = model.reference.items.filter((item) => item.entry === entry.key).sort((a, b) => a.name.localeCompare(b.name, "en"));
-    const open = page.path.startsWith(`api/${entry.slug}/`);
-    const code = entry.key === "." ? "" : `<span class="docs-entry-code">${escapeHtml(`/${entry.key.slice(2)}`)}</span>`;
-    return `<li><details${open ? " open" : ""}><summary>${escapeHtml(entry.title[lang])}${code}</summary><ul>
-            <li>${link(`api/${entry.slug}/index.html`, escapeHtml(words.home))}</li>
-            ${items.map((item) => `<li>${link(item.page, `<code>${escapeHtml(item.name)}</code>`)}</li>`).join("\n            ")}
-          </ul></details></li>`;
-  }).join("\n          ");
+  const entries = visible.map((entry) => `<li>${link(`api/${entry.slug}/index.html`, escapeHtml(shortLabel(entry.title[lang], entry.key)))}</li>`).join("\n          ");
   const guides = GUIDE_SECTIONS.map((section) => {
     const list = model.english.filter((guide) => guide.section === section);
     if (list.length === 0) return "";

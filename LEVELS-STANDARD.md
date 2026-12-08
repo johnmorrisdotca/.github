@@ -5,9 +5,9 @@ that each one states the same thing in its own terms.
 
 > **A level's difficulty counts how much of the map its answer covers.**
 
-John, 2026-10-06, looking at a Huge Meikyuu maze whose answer was 134 cells of
-4,736, all of it in the middle and one arm, and which read four dots of five:
-"difficulty is how much of the map the answer covers." A score built only from
+Decided 2026-10-06, after a Huge Meikyuu maze whose answer was 134 cells of
+4,736, all of it in the middle and one arm, read four dots of five: difficulty is
+how much of the map the answer covers. A score built only from
 what a player meets on the way (forks, wrong turns, size) cannot tell a long
 answer across the whole map from a short one in a corner, and the second is the
 easier to play. [Meikyuu](https://github.com/johnmorrisdotca/meikyuu) is the

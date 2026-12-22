@@ -77,6 +77,13 @@ describe("the standard's checks catch what they are for", () => {
     expect(faultsFor(`# T\n\n${"word ".repeat(13_000)}\n`).join("\n")).toMatch(/npm shows only the first 65,536/);
   });
 
+  it("reads a two-language heading by its English part, and refuses bold that does not close", () => {
+    const faults = faultsFor("# T\n\n## Features / 特長\n\nこれは**太字です。**次の文。`x`\n").join("\n");
+    expect(faults).not.toMatch(/no "## Features"/);
+    expect(faults).toMatch(/does not close as bold/);
+    expect(faultsFor("# T\n\nこれは**太字です**。次の文。\n").join("\n")).not.toMatch(/does not close/);
+  });
+
   it("refuses a title or a description without the English job, when docs/site.json names one", () => {
     const named = { ...pkg, description: "Sample サンプル — tiles for JavaScript: things." };
     expect(lintReadme({ readme: "# Sample サンプル — tiles for JavaScript\n", pkg: named, pictures: [], minSubjects: 0, job: "tiles for JavaScript" }).join("\n")).not.toMatch(/job/);

@@ -108,7 +108,8 @@ export function headings(readme) {
     if (/^\s*(```|~~~)/.test(text)) inCode = !inCode;
     if (inCode) return;
     const match = /^(#{1,6}) (.+?)\s*$/.exec(text);
-    if (match) found.push({ level: match[1].length, title: match[2], line: index + 1 });
+    // A two-language heading, "English / 日本語", is held to the section names by its English part.
+    if (match) found.push({ level: match[1].length, title: match[2].replace(/ \/ (?=.*[\u3040-\u30ff\u4e00-\u9fff]).*$/, ""), line: index + 1 });
   });
   return found;
 }
@@ -192,6 +193,15 @@ export function lintReadme({ readme, pkg, pictures, minSubjects = MIN_SUBJECTS, 
     const key = heading.title.toLowerCase();
     if (seen.has(key)) fault(`Line ${heading.line}: the heading "${heading.title}" is also on line ${seen.get(key)}; anchors would clash.`);
     else seen.set(key, heading.line);
+  }
+
+  // GitHub leaves "**" on the page when it closes after punctuation and runs straight into a letter.
+  for (const part of parts(readme).filter((part) => part.type === "prose")) {
+    part.text.split("\n").forEach((line, index) => {
+      for (const match of line.matchAll(/\*\*(?=\S)(.+?)\*\*/g)) {
+        if (/[。、：；！？」』）】`]$/.test(match[1]) && /^[\p{L}\p{N}]/u.test(line.slice(match.index + match[0].length))) fault(`Line ${part.line + index}: "${match[0]}" does not close as bold; put the punctuation outside the "**".`);
+      }
+    });
   }
 
   // Fenced blocks.

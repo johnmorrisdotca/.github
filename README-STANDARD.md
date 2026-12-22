@@ -95,18 +95,21 @@ Within a section, `###` is the only level used, and a level is never skipped
 
 ## How long a README may be
 
-**64,000 characters.** npm keeps only the first 65,536 characters of a README
-(measured 2026-10-06: the registry's copy of every README over that length ends
-mid-sentence at exactly 65,536), and shows that. A README past the limit loses
-its end on npm: its Development, Contributing, Changes and Licence sections, and
-the family list. The budget is 64,000, which leaves room for an edit, and the
-lint fails a README over it.
+**45,000 characters.** The README is the short front page, in both languages:
+what the package is, a picture, the install line, a quick start, the few
+examples most readers need, a table of the guides with links, the licence and
+credits, and the required sections and generated blocks. Everything else lives
+in guides under `docs/guides/`, in both languages. The lint fails a README over
+45,000 characters. For reference, npm keeps only the first 65,536 characters of
+a README (measured 2026-10-06: the registry's copy of every README over that
+length ends mid-sentence at exactly 65,536), so anything past that is lost there.
 
 A README that would be longer keeps the sections the standard requires and
-moves **reference material** to the [documentation site](#the-documentation-site)'s
-guides (an Explanation guide in `docs/guides/`, which the site publishes), or,
-before a package has the site, to files under `docs/`, linking each from the
-section it came out of, with a summary left behind:
+moves **whole sections of reference material** to guides in `docs/guides/`
+(which [the documentation site](#the-documentation-site) publishes), or, before
+a package has the site, to files under `docs/`, linking each from the section it
+came out of, with a summary left behind. Content is moved whole, never trimmed
+to fit:
 
 - what moves: a source tree with a line on each file, the steps for making the
   package's data, the long tail of a table of calls (the README keeps the ones to

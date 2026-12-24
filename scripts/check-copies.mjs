@@ -24,22 +24,15 @@ for (const file of FILES) {
     if ((await response.text()) !== master) wrong.push(`${name}: scripts/community/${file} is not the master text`);
   }
 }
-const KNOWN_BEHIND = new Set(["bushu", "domino", "gunjin", "hikidashi", "hitotsu", "houseki", "jarajara", "jirai", "karakuri", "kazu", "korokoro", "kumimoji", "kyogijo-stadiums", "kyuubu", "narabe", "sugoroku", "tane", "tenka", "tobiishi", "toranpu", "rest-in-pieces"]);
+// The page template and the README writer come from @johnmorrisdotca/kazoku-ui since its 1.2. A package that uses them keeps no
+// copy, and its own standard check refuses one, so a missing copy is right. A package that still has its copy is named, nothing more.
 const familyFiles = ["family-template.mjs", "family-readme.mjs"];
-const masters = Object.fromEntries(familyFiles.map((file) => [file, readFileSync(join(here, "family", file), "utf8")]));
-const results = await Promise.all(FAMILY.flatMap(({ id }) => familyFiles.map(async (file) => {
+const copies = await Promise.all(FAMILY.flatMap(({ id }) => familyFiles.map(async (file) => {
   const repo = new URL(familyRepo(id)).pathname.slice(1);
-  try {
-    const response = await fetch(`https://raw.githubusercontent.com/${repo}/main/scripts/${file}`);
-    if (!response.ok) return { id, message: `${repo}: scripts/${file} could not be read (${response.status})`, unreadable: true };
-    if ((await response.text()) !== masters[file]) return { id, message: `${repo}: scripts/${file} differs` };
-    return null;
-  } catch (error) { return { id, message: `${repo}: scripts/${file} could not be read (${error.message})`, unreadable: true }; }
+  const response = await fetch(`https://raw.githubusercontent.com/${repo}/main/scripts/${file}`);
+  return response.ok ? `${repo}: scripts/${file}` : null;
 })));
-for (const item of results.filter(Boolean)) {
-  if (KNOWN_BEHIND.has(item.id) && !item.unreadable) console.warn(`warning: ${item.message} (old header; MODULES-708)`);
-  else wrong.push(item.message);
-}
+for (const copy of copies.filter(Boolean)) console.warn(`warning: ${copy} is still a copy; it comes from kazoku-ui now`);
 if (wrong.length) {
   console.error(`${wrong.length} copies differ from the master text:\n${wrong.map((line) => `  ${line}`).join("\n")}`);
   process.exit(1);

@@ -60,3 +60,9 @@ a package are Hikidashi's
 The master template and README writer live in `family/`. Change them here first,
 then run `node family/sync.mjs --only hoshi-stars,kuni` or use `--all`.
 Claude lands the resulting branches. The weekly Copies job reports drift.
+
+## The agent jobs standard
+
+Every project that hands work to an AI agent follows one rule about cost: a long
+or unattended job has a stated cost, a limit that stops it, and someone who
+looks. See [AGENT-JOBS-STANDARD.md](AGENT-JOBS-STANDARD.md).

@@ -28,6 +28,26 @@ What only GitHub's website uses stays here alone: the issue templates and the
 pull request template, which GitHub shows in any repository that has none of
 its own, and the support page.
 
+## The shared standards
+
+The rules that every package, demo and site of the family follows are here:
+
+| Page | What it covers |
+|---|---|
+| [PACKAGE-STANDARD.md](PACKAGE-STANDARD.md) | What a package must have before its first release |
+| [README-STANDARD.md](README-STANDARD.md) | The layout, examples and pictures of a README |
+| [WRITING-STANDARD.md](WRITING-STANDARD.md) | How the English is written |
+| [UX-STANDARD.md](UX-STANDARD.md) | How sites and demos behave |
+| [SITE-LANGUAGES-STANDARD.md](SITE-LANGUAGES-STANDARD.md) | How a site supports more than one language |
+| [LEVELS-STANDARD.md](LEVELS-STANDARD.md) | How a game counts the difficulty of a level |
+
+[Kazoku UI](https://github.com/johnmorrisdotca/kazoku-ui) has the shared
+interface parts, and the rules that go with its own files: the
+[code style](https://github.com/johnmorrisdotca/kazoku-ui/blob/main/templates/CODE-STYLE.md) that each package copies, the
+[AGENTS.md template](https://github.com/johnmorrisdotca/kazoku-ui/blob/main/docs/agents-template.md), the
+[drag rule](https://github.com/johnmorrisdotca/kazoku-ui/blob/main/docs/drag-rule.md) and the
+[release workflow](https://github.com/johnmorrisdotca/kazoku-ui/blob/main/docs/release-workflow.md).
+
 ## The README standard
 
 Every package's README has one layout, one set of rules for its examples and
